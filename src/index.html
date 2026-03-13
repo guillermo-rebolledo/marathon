@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="
+        default-src 'self';
+        script-src 'self' 'unsafe-eval' blob:;
+        worker-src 'self' blob:;
+        style-src 'self' 'unsafe-inline';
+        img-src 'self' data: blob:;
+        font-src 'self' data:;
+        connect-src 'self' http://127.0.0.1:5173 ws://127.0.0.1:5173;
+        object-src 'none';
+        base-uri 'none';
+        form-action 'none';
+      "
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Marathon</title>
+  </head>
+  <body>
+    <header id="header">
+      <div class="logo">MARATHON<em>.ts</em></div>
+      <div class="sep"></div>
+
+      <div class="lang-switch">
+        <button id="btn-js" type="button">JS</button>
+        <button id="btn-ts" class="active" type="button">TS</button>
+      </div>
+
+      <div class="spacer"></div>
+
+      <div class="auto-wrap">
+        <span>AUTO</span>
+        <button
+          class="pill"
+          id="auto-pill"
+          type="button"
+          title="Toggle auto-run on change"
+        ></button>
+      </div>
+
+      <div class="sep"></div>
+
+      <button id="run-btn" type="button">
+        <span class="run-tri">▶</span> RUN
+      </button>
+      <span class="kbd" id="shortcut-hint">⌘↵</span>
+    </header>
+
+    <div id="main">
+      <div class="panel" id="editor-panel">
+        <div class="tab-bar">
+          <div class="tab active">
+            <div class="tab-dot tab-dot-editor"></div>
+            <span id="file-label" class="tab-file tab-file-label">index.ts</span>
+          </div>
+        </div>
+        <div id="editor-wrap"></div>
+      </div>
+
+      <div class="panel" id="output-panel">
+        <div class="tab-bar">
+          <div class="tab active">
+            <div class="tab-dot tab-dot-console"></div>
+            Console
+          </div>
+          <div class="tab-actions">
+            <button id="clear-btn" type="button" title="Clear output">CLEAR</button>
+          </div>
+        </div>
+        <div id="output-wrap">
+          <div id="empty-state">
+            <div class="empty-glyph">⬚</div>
+            <span>Run code to see output</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="statusbar">
+      <div id="status-dot"></div>
+      <span id="status-text">ready</span>
+      <div class="sep"></div>
+      <span id="exec-time">—</span>
+      <div class="spacer"></div>
+      <span id="sandbox-badge">sandboxed</span>
+      <div class="sep"></div>
+      <span id="lang-label">TypeScript</span>
+    </div>
+
+    <script type="module" src="./renderer.js"></script>
+  </body>
+</html>

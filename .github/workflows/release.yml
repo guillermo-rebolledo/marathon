@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-latest
+            target: mac
+            artifact_glob: |
+              release/*.dmg
+              release/*.zip
+          - name: Windows
+            os: windows-latest
+            target: win
+            artifact_glob: |
+              release/*.exe
+          - name: Linux
+            os: ubuntu-latest
+            target: linux
+            artifact_glob: |
+              release/*.AppImage
+              release/*.deb
+
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and publish macOS artifacts
+        if: matrix.target == 'mac'
+        env:
+          CSC_LINK: ${{ secrets.MACOS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MACOS_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npm run dist:mac -- --publish always
+
+      - name: Write macOS checksums
+        if: matrix.target == 'mac'
+        run: npm run checksums -- release SHA256SUMS-mac.txt
+
+      - name: Build and publish Windows artifacts
+        if: matrix.target == 'win'
+        env:
+          CSC_LINK: ${{ secrets.WINDOWS_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WINDOWS_CSC_KEY_PASSWORD }}
+        run: npm run dist:win -- --publish always
+
+      - name: Write Windows checksums
+        if: matrix.target == 'win'
+        run: npm run checksums -- release SHA256SUMS-win.txt
+
+      - name: Build and publish Linux artifacts
+        if: matrix.target == 'linux'
+        run: npm run dist:${{ matrix.target }} -- --publish always
+
+      - name: Write Linux checksums
+        if: matrix.target == 'linux'
+        run: npm run checksums -- release SHA256SUMS-linux.txt
+
+      - name: Upload checksums to GitHub Release
+        run: gh release upload "${{ github.ref_name }}" release/SHA256SUMS-${{ matrix.target }}.txt --clobber
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}-artifacts
+          path: |
+            ${{ matrix.artifact_glob }}
+            release/SHA256SUMS-${{ matrix.target }}.txt
+          if-no-files-found: error
