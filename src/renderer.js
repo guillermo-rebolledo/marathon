@@ -1,5 +1,6 @@
 import "./styles.css";
 import * as monaco from "monaco-editor";
+import { SourceMapConsumer } from "source-map-js";
 import * as ts from "typescript";
 import "monaco-editor/min/vs/editor/editor.main.css";
 import editorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
@@ -27,6 +28,7 @@ const WORKER_BOOTSTRAP = `
   var _nativeClearTimeout = self.clearTimeout.bind(self);
   var _nativeSetInterval = self.setInterval.bind(self);
   var _nativeClearInterval = self.clearInterval.bind(self);
+  var _codeLabel = 'marathon-user-code.js';
 
   function _blocked(name) {
     throw new Error(name + ' is disabled in this sandbox');
@@ -54,6 +56,10 @@ const WORKER_BOOTSTRAP = `
   }
 
   function _emit(type, args) {
+    return _emitWithLocation(type, args, null);
+  }
+
+  function _emitWithLocation(type, args, loc) {
     _logCount += 1;
     if (_logCount > MAX_LOG_COUNT) {
       self.postMessage({ t: 'error', args: ['Log limit reached. Execution stopped.'] });
@@ -61,8 +67,41 @@ const WORKER_BOOTSTRAP = `
       return false;
     }
 
-    self.postMessage({ t: type, args: args });
+    self.postMessage({ t: type, args: args, loc: loc });
     return true;
+  }
+
+  function _parseLocationFromStack(stack) {
+    if (!stack) return null;
+    var escaped = _codeLabel.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&');
+    var match = stack.match(new RegExp(escaped + ':(\\\\d+):(\\\\d+)'));
+    if (!match) return null;
+    return {
+      line: Number(match[1]),
+      column: Number(match[2]),
+    };
+  }
+
+  function _captureLocation() {
+    try {
+      throw new Error('__trace__');
+    } catch (error) {
+      return _parseLocationFromStack(error && error.stack);
+    }
+  }
+
+  function _errorPayload(error) {
+    if (error instanceof Error) {
+      return {
+        message: _trim(error.toString()),
+        loc: _parseLocationFromStack(error.stack),
+      };
+    }
+
+    return {
+      message: _trim(String(error)),
+      loc: null,
+    };
   }
 
   function _fmt(v) {
@@ -91,7 +130,7 @@ const WORKER_BOOTSTRAP = `
   var _c = {
     log: function () { _emit('log', Array.prototype.slice.call(arguments, 0, 20).map(_fmt)); },
     warn: function () { _emit('warn', Array.prototype.slice.call(arguments, 0, 20).map(_fmt)); },
-    error: function () { _emit('error', Array.prototype.slice.call(arguments, 0, 20).map(_fmt)); },
+    error: function () { _emitWithLocation('error', Array.prototype.slice.call(arguments, 0, 20).map(_fmt), _captureLocation()); },
     info: function () { _emit('log', Array.prototype.slice.call(arguments, 0, 20).map(_fmt)); },
     debug: function () { _emit('log', Array.prototype.slice.call(arguments, 0, 20).map(_fmt)); },
   };
@@ -148,20 +187,22 @@ const WORKER_BOOTSTRAP = `
   });
 
   self.addEventListener('unhandledrejection', function (event) {
-    var msg = event.reason instanceof Error ? event.reason.toString() : String(event.reason || 'Unhandled promise rejection');
-    self.postMessage({ t: 'error', args: [msg] });
+    var payload = _errorPayload(event.reason || new Error('Unhandled promise rejection'));
+    self.postMessage({ t: 'error', args: [payload.message], loc: payload.loc });
     self.postMessage({ t: 'done', error: true });
   });
 
   self.onmessage = async function (event) {
     if (!event.data || event.data.t !== 'run') return;
+    _codeLabel = event.data.codeLabel || _codeLabel;
 
     try {
       var AsyncFn = Object.getPrototypeOf(async function () {}).constructor;
       await AsyncFn(event.data.code)();
       self.postMessage({ t: 'done', error: false });
     } catch (error) {
-      self.postMessage({ t: 'error', args: [error instanceof Error ? error.toString() : String(error)] });
+      var payload = _errorPayload(error);
+      self.postMessage({ t: 'error', args: [payload.message], loc: payload.loc });
       self.postMessage({ t: 'done', error: true });
     }
   };
@@ -173,14 +214,21 @@ const MAX_LINE_LENGTH = 2_000;
 const MAX_OUTPUT_ENTRIES = 250;
 const MAX_OUTPUT_CHARS = 24_000;
 const MAX_TRANSPILED_LENGTH = 150_000;
+const MIN_PANEL_WIDTH = 280;
+const SPLITTER_WIDTH = 10;
+const PANEL_RATIO_KEY = "marathon.panelRatio";
+const USER_CODE_LABEL = "marathon-user-code.js";
+const USER_CODE_ASYNC_WRAPPER_LINE_OFFSET = 2;
 
 const state = {
   lang: "ts",
   autoRun: false,
   activeExecution: null,
   debounceTimer: null,
+  isResizing: false,
   outputChars: 0,
   outputEntries: 0,
+  panelRatio: 0.5,
   running: false,
 };
 
@@ -190,16 +238,23 @@ const dom = {
   btnTs: document.getElementById("btn-ts"),
   clearBtn: document.getElementById("clear-btn"),
   execTime: document.getElementById("exec-time"),
+  cursorPos: document.getElementById("cursor-pos"),
   fileLabel: document.getElementById("file-label"),
   langLabel: document.getElementById("lang-label"),
   logoSuffix: document.querySelector(".logo em"),
+  main: document.getElementById("main"),
   outputWrap: document.getElementById("output-wrap"),
+  outputPanel: document.getElementById("output-panel"),
   runBtn: document.getElementById("run-btn"),
   runIcon: document.querySelector(".run-tri"),
   shortcutHint: document.getElementById("shortcut-hint"),
+  splitter: document.getElementById("splitter"),
   statusDot: document.getElementById("status-dot"),
   statusText: document.getElementById("status-text"),
+  editorPanel: document.getElementById("editor-panel"),
 };
+
+initializePanelLayout();
 
 if (window.desktop?.platform !== "darwin") {
   dom.shortcutHint.textContent = "Ctrl↵";
@@ -288,6 +343,14 @@ editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
   runCode({ stopIfRunning: true });
 });
 
+editor.onDidChangeCursorPosition(() => {
+  updateCursorPosition();
+});
+
+editor.onDidChangeCursorSelection(() => {
+  updateCursorPosition();
+});
+
 editor.onDidChangeModelContent(() => {
   if (!state.autoRun) {
     return;
@@ -304,6 +367,69 @@ dom.btnTs.addEventListener("click", () => setLang("ts"));
 dom.autoPill.addEventListener("click", toggleAuto);
 dom.runBtn.addEventListener("click", () => runCode({ stopIfRunning: true }));
 dom.clearBtn.addEventListener("click", clearOutput);
+dom.splitter.addEventListener("pointerdown", startResize);
+window.addEventListener("resize", applyPanelLayout);
+
+updateCursorPosition();
+
+function clampPanelRatio(ratio) {
+  const totalWidth = dom.main.clientWidth;
+  const availableWidth = totalWidth - SPLITTER_WIDTH;
+  if (availableWidth <= MIN_PANEL_WIDTH * 2) {
+    return 0.5;
+  }
+
+  const minRatio = MIN_PANEL_WIDTH / availableWidth;
+  const maxRatio = 1 - minRatio;
+  return Math.min(Math.max(ratio, minRatio), maxRatio);
+}
+
+function applyPanelLayout() {
+  state.panelRatio = clampPanelRatio(state.panelRatio);
+  const percent = `${state.panelRatio * 100}%`;
+  dom.editorPanel.style.flexBasis = percent;
+  localStorage.setItem(PANEL_RATIO_KEY, String(state.panelRatio));
+}
+
+function initializePanelLayout() {
+  const savedRatio = Number.parseFloat(localStorage.getItem(PANEL_RATIO_KEY) || "");
+  if (Number.isFinite(savedRatio)) {
+    state.panelRatio = savedRatio;
+  }
+  applyPanelLayout();
+}
+
+function updatePanelRatio(clientX) {
+  const bounds = dom.main.getBoundingClientRect();
+  const nextRatio = (clientX - bounds.left) / bounds.width;
+  state.panelRatio = clampPanelRatio(nextRatio);
+  applyPanelLayout();
+}
+
+function stopResize() {
+  if (!state.isResizing) {
+    return;
+  }
+
+  state.isResizing = false;
+  document.body.classList.remove("is-resizing");
+  window.removeEventListener("pointermove", onResizeMove);
+  window.removeEventListener("pointerup", stopResize);
+}
+
+function onResizeMove(event) {
+  updatePanelRatio(event.clientX);
+}
+
+function startResize(event) {
+  event.preventDefault();
+  state.isResizing = true;
+  document.body.classList.add("is-resizing");
+  dom.splitter.setPointerCapture?.(event.pointerId);
+  updatePanelRatio(event.clientX);
+  window.addEventListener("pointermove", onResizeMove);
+  window.addEventListener("pointerup", stopResize, { once: true });
+}
 
 function setLang(lang) {
   state.lang = lang;
@@ -344,6 +470,16 @@ function setStatus(type, text) {
   dom.statusText.textContent = text;
 }
 
+function updateCursorPosition() {
+  const position = editor.getPosition();
+  if (!position) {
+    dom.cursorPos.textContent = "Ln -, Col -";
+    return;
+  }
+
+  dom.cursorPos.textContent = `Ln ${position.lineNumber}, Col ${position.column}`;
+}
+
 function removeEmptyState() {
   document.getElementById("empty-state")?.remove();
 }
@@ -376,6 +512,49 @@ function addEntry(type, text) {
   dom.outputWrap.scrollTop = dom.outputWrap.scrollHeight;
   state.outputEntries += 1;
   state.outputChars += text.length;
+}
+
+function normalizeLocation(loc, sourceMapConsumer) {
+  if (!loc) {
+    return null;
+  }
+
+  const adjustedLoc = {
+    line: Math.max(1, loc.line - USER_CODE_ASYNC_WRAPPER_LINE_OFFSET),
+    column: loc.column,
+  };
+
+  if (!sourceMapConsumer) {
+    return adjustedLoc;
+  }
+
+  const original = sourceMapConsumer.originalPositionFor({
+    line: adjustedLoc.line,
+    column: Math.max(0, adjustedLoc.column - 1),
+  });
+
+  if (!original.line || original.column == null) {
+    return adjustedLoc;
+  }
+
+  return {
+    line: original.line,
+    column: original.column + 1,
+  };
+}
+
+function formatConsoleText(type, data, sourceMapConsumer) {
+  const baseText = (data.args || []).join(" ");
+  if (type !== "error") {
+    return baseText;
+  }
+
+  const loc = normalizeLocation(data.loc, sourceMapConsumer);
+  if (!loc) {
+    return baseText;
+  }
+
+  return `${baseText} (line ${loc.line}:${loc.column})`;
 }
 
 function clearOutput() {
@@ -458,6 +637,7 @@ async function runCode({ stopIfRunning = true } = {}) {
   let execCode = code;
   let hasError = false;
   let didOutput = false;
+  let sourceMapConsumer = null;
   let wasStopped = false;
 
   if (state.lang === "ts") {
@@ -468,7 +648,9 @@ async function runCode({ stopIfRunning = true } = {}) {
           module: ts.ModuleKind.None,
           strict: false,
           experimentalDecorators: true,
+          sourceMap: true,
         },
+        fileName: "marathon-user-code.ts",
         reportDiagnostics: true,
       });
 
@@ -493,6 +675,9 @@ async function runCode({ stopIfRunning = true } = {}) {
       }
 
       execCode = output.outputText;
+      if (output.sourceMapText) {
+        sourceMapConsumer = new SourceMapConsumer(JSON.parse(output.sourceMapText));
+      }
       if (execCode.length > MAX_TRANSPILED_LENGTH) {
         addEntry(
           "error",
@@ -548,7 +733,7 @@ async function runCode({ stopIfRunning = true } = {}) {
 
       worker.onmessage = ({ data }) => {
         if (data.t === "log" || data.t === "warn" || data.t === "error") {
-          const nextText = (data.args || []).join(" ");
+          const nextText = formatConsoleText(data.t, data, sourceMapConsumer);
           if (
             state.outputEntries >= MAX_OUTPUT_ENTRIES ||
             state.outputChars + nextText.length > MAX_OUTPUT_CHARS
@@ -576,7 +761,11 @@ async function runCode({ stopIfRunning = true } = {}) {
         finish({ error: true });
       };
 
-      worker.postMessage({ t: "run", code: execCode });
+      worker.postMessage({
+        t: "run",
+        code: `${execCode}\n//# sourceURL=${USER_CODE_LABEL}`,
+        codeLabel: USER_CODE_LABEL,
+      });
     });
   }
 
@@ -601,5 +790,6 @@ async function runCode({ stopIfRunning = true } = {}) {
     }, 2500);
   }
 
+  sourceMapConsumer?.destroy?.();
   resetRunState();
 }
