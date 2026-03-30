@@ -30,6 +30,11 @@
         <button id="btn-ts" class="active" type="button">TS</button>
       </div>
 
+      <label class="theme-switch" for="theme-select">
+        <span>THEME</span>
+        <select id="theme-select" aria-label="Select editor theme"></select>
+      </label>
+
       <div class="spacer"></div>
 
       <div class="auto-wrap">
@@ -43,6 +48,10 @@
       </div>
 
       <div class="sep"></div>
+
+      <button id="vim-toggle" type="button" title="Toggle Vim keybindings">
+        VIM
+      </button>
 
       <button id="run-btn" type="button">
         <span class="run-tri">▶</span> RUN
@@ -92,6 +101,7 @@
       <span id="status-text">ready</span>
       <div class="sep"></div>
       <span id="exec-time">—</span>
+      <span id="vim-status">Vim off</span>
       <span id="cursor-pos">Ln 1, Col 1</span>
       <div class="spacer"></div>
       <span id="sandbox-badge">sandboxed</span>

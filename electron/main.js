@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme, session } from "electron";
+import { app, BrowserWindow, session } from "electron";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -123,7 +123,6 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
-  nativeTheme.themeSource = "dark";
   configureSession();
   createWindow();
 

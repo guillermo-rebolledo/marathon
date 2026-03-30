@@ -1,5 +1,6 @@
 import "./styles.css";
 import * as monaco from "monaco-editor";
+import { initVimMode } from "monaco-vim";
 import { SourceMapConsumer } from "source-map-js";
 import * as ts from "typescript";
 import "monaco-editor/min/vs/editor/editor.main.css";
@@ -217,8 +218,177 @@ const MAX_TRANSPILED_LENGTH = 150_000;
 const MIN_PANEL_WIDTH = 280;
 const SPLITTER_WIDTH = 10;
 const PANEL_RATIO_KEY = "marathon.panelRatio";
+const VIM_MODE_KEY = "marathon.vimMode";
+const THEME_KEY = "marathon.theme";
 const USER_CODE_LABEL = "marathon-user-code.js";
 const USER_CODE_ASYNC_WRAPPER_LINE_OFFSET = 2;
+
+const THEMES = [
+  {
+    id: "graphite",
+    label: "Graphite",
+    mode: "dark",
+    monacoTheme: "marathon-graphite",
+    shell: {
+      bg: "#0a0c10",
+      panel: "#11141a",
+      header: "#0d1015",
+      border: "#202632",
+      borderHi: "#30394a",
+      accent: "#ffb454",
+      accentDim: "rgba(255, 180, 84, 0.16)",
+      text: "#d7dde8",
+      textDim: "#8a94a6",
+      textHi: "#f3f6fb",
+      hover: "#161b24",
+      scrollbar: "#344154",
+      scrollbarHover: "#46546b",
+      warnBg: "rgba(255, 180, 84, 0.08)",
+      errorBg: "rgba(255, 90, 95, 0.10)",
+    },
+    tokens: {
+      comment: "#8d96a5",
+      keyword: "#c792ea",
+      string: "#aad94c",
+      number: "#ff8f40",
+      type: "#ffd580",
+    },
+    editorColors: {
+      background: "#0a0c10",
+      foreground: "#d7dde8",
+      lineHighlight: "#131924",
+      selection: "#ffb4542b",
+      cursor: "#ffb454",
+      lineNumber: "#566274",
+      activeLineNumber: "#c3cfdd",
+      indentGuide: "#202632",
+      gutter: "#0a0c10",
+    },
+  },
+  {
+    id: "midnight",
+    label: "Midnight",
+    mode: "dark",
+    monacoTheme: "marathon-midnight",
+    shell: {
+      bg: "#07131f",
+      panel: "#0d1b2a",
+      header: "#0a1623",
+      border: "#17324a",
+      borderHi: "#244866",
+      accent: "#4fd1c5",
+      accentDim: "rgba(79, 209, 197, 0.16)",
+      text: "#d8e8f7",
+      textDim: "#7e9ab5",
+      textHi: "#f5fbff",
+      hover: "#12263a",
+      scrollbar: "#29506f",
+      scrollbarHover: "#3a6b92",
+      warnBg: "rgba(255, 196, 87, 0.08)",
+      errorBg: "rgba(255, 107, 107, 0.10)",
+    },
+    tokens: {
+      comment: "#7fa2c9",
+      keyword: "#82aaff",
+      string: "#a5e075",
+      number: "#f78c6c",
+      type: "#4fd1c5",
+    },
+    editorColors: {
+      background: "#07131f",
+      foreground: "#d8e8f7",
+      lineHighlight: "#0f1d2c",
+      selection: "#4fd1c52b",
+      cursor: "#4fd1c5",
+      lineNumber: "#5e7a96",
+      activeLineNumber: "#d8e8f7",
+      indentGuide: "#17324a",
+      gutter: "#07131f",
+    },
+  },
+  {
+    id: "paper",
+    label: "Paper",
+    mode: "light",
+    monacoTheme: "marathon-paper",
+    shell: {
+      bg: "#f6f1e8",
+      panel: "#fffaf0",
+      header: "#efe6d7",
+      border: "#d5c8b3",
+      borderHi: "#bdaa8f",
+      accent: "#b85c38",
+      accentDim: "rgba(184, 92, 56, 0.14)",
+      text: "#2f2418",
+      textDim: "#7d6b55",
+      textHi: "#1d140b",
+      hover: "#f0e7da",
+      scrollbar: "#bdaa8f",
+      scrollbarHover: "#9c886c",
+      warnBg: "rgba(184, 92, 56, 0.08)",
+      errorBg: "rgba(210, 77, 87, 0.10)",
+    },
+    tokens: {
+      comment: "#7f6d57",
+      keyword: "#7c3aed",
+      string: "#2f855a",
+      number: "#c05621",
+      type: "#9c4221",
+    },
+    editorColors: {
+      background: "#fffaf0",
+      foreground: "#2f2418",
+      lineHighlight: "#f4ecdf",
+      selection: "#b85c3826",
+      cursor: "#b85c38",
+      lineNumber: "#9a866d",
+      activeLineNumber: "#2f2418",
+      indentGuide: "#e4d8c4",
+      gutter: "#fffaf0",
+    },
+  },
+  {
+    id: "daybreak",
+    label: "Daybreak",
+    mode: "light",
+    monacoTheme: "marathon-daybreak",
+    shell: {
+      bg: "#eef4fb",
+      panel: "#ffffff",
+      header: "#e3edf8",
+      border: "#c5d6ea",
+      borderHi: "#a8bfdc",
+      accent: "#2f6fed",
+      accentDim: "rgba(47, 111, 237, 0.14)",
+      text: "#223041",
+      textDim: "#6d7c91",
+      textHi: "#101b2a",
+      hover: "#edf3fb",
+      scrollbar: "#a8bfdc",
+      scrollbarHover: "#86a5ca",
+      warnBg: "rgba(47, 111, 237, 0.08)",
+      errorBg: "rgba(217, 72, 95, 0.10)",
+    },
+    tokens: {
+      comment: "#65758b",
+      keyword: "#315efb",
+      string: "#0f9d58",
+      number: "#d9485f",
+      type: "#0f766e",
+    },
+    editorColors: {
+      background: "#ffffff",
+      foreground: "#223041",
+      lineHighlight: "#f3f7fc",
+      selection: "#2f6fed24",
+      cursor: "#2f6fed",
+      lineNumber: "#8ca0ba",
+      activeLineNumber: "#223041",
+      indentGuide: "#d8e4f2",
+      gutter: "#ffffff",
+    },
+  },
+];
 
 const state = {
   lang: "ts",
@@ -230,6 +400,9 @@ const state = {
   outputEntries: 0,
   panelRatio: 0.5,
   running: false,
+  theme: THEMES[0].id,
+  vimEnabled: false,
+  vimMode: null,
 };
 
 const dom = {
@@ -252,6 +425,9 @@ const dom = {
   statusDot: document.getElementById("status-dot"),
   statusText: document.getElementById("status-text"),
   editorPanel: document.getElementById("editor-panel"),
+  themeSelect: document.getElementById("theme-select"),
+  vimStatus: document.getElementById("vim-status"),
+  vimToggle: document.getElementById("vim-toggle"),
 };
 
 initializePanelLayout();
@@ -287,36 +463,12 @@ monaco.languages.typescript.typescriptDefaults.setCompilerOptions({
   strict: false,
 });
 
-monaco.editor.defineTheme("exec-dark", {
-  base: "vs-dark",
-  inherit: true,
-  rules: [
-    { token: "comment", foreground: "4a4a4a", fontStyle: "italic" },
-    { token: "keyword", foreground: "c792ea" },
-    { token: "string", foreground: "c3e88d" },
-    { token: "number", foreground: "f78c6c" },
-    { token: "type", foreground: "ffcb6b" },
-  ],
-  colors: {
-    "editor.background": "#080808",
-    "editor.foreground": "#c0c0c0",
-    "editor.lineHighlightBackground": "#0f0f0f",
-    "editor.selectionBackground": "#F0A50026",
-    "editorCursor.foreground": "#F0A500",
-    "editorLineNumber.foreground": "#303030",
-    "editorLineNumber.activeForeground": "#585858",
-    "editor.inactiveSelectionBackground": "#F0A50015",
-    "editorIndentGuide.background": "#1a1a1a",
-    "editorGutter.background": "#080808",
-    "scrollbarSlider.background": "#ffffff10",
-    "scrollbarSlider.hoverBackground": "#ffffff1a",
-  },
-});
+registerThemes();
 
 const editor = monaco.editor.create(document.getElementById("editor-wrap"), {
   value: TS_SAMPLE,
   language: "typescript",
-  theme: "exec-dark",
+  theme: THEMES[0].monacoTheme,
   fontSize: 13,
   fontFamily:
     "'SF Mono', 'JetBrains Mono', 'Fira Code', 'Cascadia Code', 'IBM Plex Mono', monospace",
@@ -337,6 +489,12 @@ const editor = monaco.editor.create(document.getElementById("editor-wrap"), {
   scrollbar: { verticalScrollbarSize: 5, horizontalScrollbarSize: 5 },
   renderWhitespace: "none",
   tabSize: 2,
+});
+
+editor.onKeyDown((event) => {
+  if ((event.ctrlKey || event.metaKey) && event.keyCode === monaco.KeyCode.Enter) {
+    event.preventDefault();
+  }
 });
 
 editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => {
@@ -367,10 +525,97 @@ dom.btnTs.addEventListener("click", () => setLang("ts"));
 dom.autoPill.addEventListener("click", toggleAuto);
 dom.runBtn.addEventListener("click", () => runCode({ stopIfRunning: true }));
 dom.clearBtn.addEventListener("click", clearOutput);
+dom.themeSelect.addEventListener("change", () => applyTheme(dom.themeSelect.value));
+dom.vimToggle.addEventListener("click", toggleVimMode);
 dom.splitter.addEventListener("pointerdown", startResize);
 window.addEventListener("resize", applyPanelLayout);
 
+initializeTheme();
 updateCursorPosition();
+initializeVimMode();
+
+function registerThemes() {
+  for (const theme of THEMES) {
+    monaco.editor.defineTheme(theme.monacoTheme, {
+      base: theme.mode === "dark" ? "vs-dark" : "vs",
+      inherit: true,
+      rules: [
+        { token: "comment", foreground: theme.tokens.comment.slice(1), fontStyle: "italic" },
+        { token: "keyword", foreground: theme.tokens.keyword.slice(1) },
+        { token: "string", foreground: theme.tokens.string.slice(1) },
+        { token: "number", foreground: theme.tokens.number.slice(1) },
+        { token: "type", foreground: theme.tokens.type.slice(1) },
+      ],
+      colors: {
+        "editor.background": theme.editorColors.background,
+        "editor.foreground": theme.editorColors.foreground,
+        "editor.lineHighlightBackground": theme.editorColors.lineHighlight,
+        "editor.selectionBackground": theme.editorColors.selection,
+        "editor.inactiveSelectionBackground": theme.editorColors.selection,
+        "editorCursor.foreground": theme.editorColors.cursor,
+        "editorLineNumber.foreground": theme.editorColors.lineNumber,
+        "editorLineNumber.activeForeground": theme.editorColors.activeLineNumber,
+        "editorIndentGuide.background": theme.editorColors.indentGuide,
+        "editorGutter.background": theme.editorColors.gutter,
+        "scrollbarSlider.background": theme.shell.scrollbar,
+        "scrollbarSlider.hoverBackground": theme.shell.scrollbarHover,
+      },
+    });
+  }
+}
+
+function getThemeById(themeId) {
+  return THEMES.find((theme) => theme.id === themeId) || THEMES[0];
+}
+
+function populateThemeSelect() {
+  dom.themeSelect.innerHTML = "";
+
+  for (const theme of THEMES) {
+    const option = document.createElement("option");
+    option.value = theme.id;
+    option.textContent = theme.label;
+    dom.themeSelect.appendChild(option);
+  }
+}
+
+function applyTheme(themeId) {
+  const theme = getThemeById(themeId);
+
+  state.theme = theme.id;
+  document.documentElement.dataset.theme = theme.id;
+  document.documentElement.style.colorScheme = theme.mode;
+  document.documentElement.style.setProperty("--bg", theme.shell.bg);
+  document.documentElement.style.setProperty("--bg-panel", theme.shell.panel);
+  document.documentElement.style.setProperty("--bg-header", theme.shell.header);
+  document.documentElement.style.setProperty("--border", theme.shell.border);
+  document.documentElement.style.setProperty("--border-hi", theme.shell.borderHi);
+  document.documentElement.style.setProperty("--accent", theme.shell.accent);
+  document.documentElement.style.setProperty("--accent-dim", theme.shell.accentDim);
+  document.documentElement.style.setProperty("--text", theme.shell.text);
+  document.documentElement.style.setProperty("--text-dim", theme.shell.textDim);
+  document.documentElement.style.setProperty("--text-hi", theme.shell.textHi);
+  document.documentElement.style.setProperty("--surface-hover", theme.shell.hover);
+  document.documentElement.style.setProperty("--scrollbar", theme.shell.scrollbar);
+  document.documentElement.style.setProperty("--scrollbar-hover", theme.shell.scrollbarHover);
+  document.documentElement.style.setProperty("--warn-bg", theme.shell.warnBg);
+  document.documentElement.style.setProperty("--error-bg", theme.shell.errorBg);
+  monaco.editor.setTheme(theme.monacoTheme);
+  localStorage.setItem(THEME_KEY, theme.id);
+
+  if (dom.themeSelect.value !== theme.id) {
+    dom.themeSelect.value = theme.id;
+  }
+}
+
+function initializeTheme() {
+  const storedThemeId = localStorage.getItem(THEME_KEY);
+  const theme = getThemeById(storedThemeId);
+
+  populateThemeSelect();
+  applyTheme(theme.id);
+  dom.themeSelect.value = theme.id;
+}
 
 function clampPanelRatio(ratio) {
   const totalWidth = dom.main.clientWidth;
@@ -463,6 +708,32 @@ function setLang(lang) {
 function toggleAuto() {
   state.autoRun = !state.autoRun;
   dom.autoPill.classList.toggle("on", state.autoRun);
+}
+
+function initializeVimMode() {
+  state.vimEnabled = localStorage.getItem(VIM_MODE_KEY) === "true";
+  syncVimMode();
+}
+
+function toggleVimMode() {
+  state.vimEnabled = !state.vimEnabled;
+  syncVimMode();
+}
+
+function syncVimMode() {
+  state.vimMode?.dispose();
+  state.vimMode = null;
+
+  if (state.vimEnabled) {
+    state.vimMode = initVimMode(editor, dom.vimStatus);
+  } else {
+    dom.vimStatus.textContent = "Vim off";
+  }
+
+  dom.vimToggle.classList.toggle("active", state.vimEnabled);
+  dom.vimStatus.classList.toggle("on", state.vimEnabled);
+  localStorage.setItem(VIM_MODE_KEY, String(state.vimEnabled));
+  editor.focus();
 }
 
 function setStatus(type, text) {
