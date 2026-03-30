@@ -1,24 +1,39 @@
 :root {
-  --bg: #080808;
-  --bg-panel: #0c0c0c;
-  --bg-header: #060606;
-  --border: #181818;
-  --border-hi: #262626;
-  --accent: #f0a500;
-  --accent-dim: rgba(240, 165, 0, 0.12);
-  --success: #00c896;
-  --error: #ff4040;
-  --warn: #ffb347;
-  --info: #5bb8ff;
-  --text: #b8b8b8;
-  --text-dim: #505050;
-  --text-hi: #e0e0e0;
   --font:
     "SF Mono", "JetBrains Mono", "Fira Code", "Cascadia Code", "IBM Plex Mono",
     monospace;
   --header-h: 50px;
   --status-h: 26px;
   --tab-h: 34px;
+  --bg: #0a0c10;
+  --bg-panel: #11141a;
+  --bg-header: #0d1015;
+  --border: #202632;
+  --border-hi: #30394a;
+  --accent: #ffb454;
+  --accent-dim: rgba(255, 180, 84, 0.16);
+  --success: #00c896;
+  --error: #ff5a5f;
+  --warn: #ffb347;
+  --info: #5bb8ff;
+  --text: #d7dde8;
+  --text-dim: #8a94a6;
+  --text-hi: #f3f6fb;
+  --surface-hover: #161b24;
+  --scrollbar: #344154;
+  --scrollbar-hover: #46546b;
+  --warn-bg: rgba(255, 180, 84, 0.08);
+  --error-bg: rgba(255, 90, 95, 0.1);
+}
+
+html[data-theme="graphite"],
+html[data-theme="midnight"] {
+  color-scheme: dark;
+}
+
+html[data-theme="paper"],
+html[data-theme="daybreak"] {
+  color-scheme: light;
 }
 
 *,
@@ -107,8 +122,50 @@ body {
 }
 
 .lang-switch button:not(.active):hover {
-  background: #141414;
+  background: var(--surface-hover);
   color: var(--text);
+}
+
+.theme-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--text-dim);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.theme-switch span {
+  flex-shrink: 0;
+}
+
+.theme-switch select {
+  min-width: 118px;
+  height: 29px;
+  appearance: none;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-hi);
+  border-radius: 3px;
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 0 28px 0 10px;
+  cursor: pointer;
+  transition:
+    border-color 0.12s,
+    box-shadow 0.12s,
+    background 0.12s;
+}
+
+.theme-switch select:hover {
+  background: var(--surface-hover);
+}
+
+.theme-switch select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .spacer {
@@ -154,8 +211,8 @@ body {
 }
 
 .pill.on {
-  background: rgba(240, 165, 0, 0.2);
-  border: 1px solid rgba(240, 165, 0, 0.4);
+  background: var(--accent-dim);
+  border: 1px solid var(--accent);
 }
 
 .pill.on::after {
@@ -185,8 +242,8 @@ body {
 }
 
 #run-btn:hover {
-  background: #ffba1a;
-  box-shadow: 0 0 18px rgba(240, 165, 0, 0.35);
+  filter: brightness(1.06);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 #run-btn:active {
@@ -194,7 +251,7 @@ body {
 }
 
 #run-btn.running {
-  background: rgba(240, 165, 0, 0.3);
+  background: var(--accent-dim);
   color: var(--accent);
   box-shadow: none;
 }
@@ -208,10 +265,38 @@ body {
   font-size: 9px;
   color: var(--text-dim);
   background: var(--border-hi);
-  border: 1px solid #2e2e2e;
+  border: 1px solid var(--border-hi);
   border-radius: 2px;
   padding: 1px 4px;
   letter-spacing: 0;
+}
+
+#vim-toggle {
+  background: transparent;
+  border: 1px solid var(--border-hi);
+  color: var(--text-dim);
+  font-family: var(--font);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 6px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition:
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s;
+}
+
+#vim-toggle:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+#vim-toggle.active {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 body.platform-macos .logo {
@@ -231,6 +316,7 @@ body.platform-macos .logo {
   flex-direction: column;
   overflow: hidden;
   min-width: 0;
+  background: var(--bg-panel);
 }
 
 #editor-panel {
@@ -264,7 +350,7 @@ body.platform-macos .logo {
 #splitter:hover::before,
 body.is-resizing #splitter::before {
   background: var(--accent);
-  box-shadow: 0 0 10px rgba(240, 165, 0, 0.28);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 body.is-resizing {
@@ -363,7 +449,7 @@ body.is-resizing #output-wrap {
 
 #clear-btn:hover {
   color: var(--text);
-  background: #141414;
+  background: var(--surface-hover);
 }
 
 #editor-wrap {
@@ -425,7 +511,7 @@ body.is-resizing #output-wrap {
 }
 
 .out-warn {
-  background: rgba(255, 179, 71, 0.04);
+  background: var(--warn-bg);
 }
 
 .out-warn .out-label {
@@ -437,8 +523,8 @@ body.is-resizing #output-wrap {
 }
 
 .out-error {
-  background: rgba(255, 64, 64, 0.06);
-  border-left: 2px solid rgba(255, 64, 64, 0.5);
+  background: var(--error-bg);
+  border-left: 2px solid var(--error);
 }
 
 .out-error .out-label {
@@ -446,7 +532,7 @@ body.is-resizing #output-wrap {
 }
 
 .out-error .out-text {
-  color: #ff6b6b;
+  color: var(--error);
 }
 
 .out-success .out-label {
@@ -514,6 +600,14 @@ body.is-resizing #output-wrap {
   color: var(--success);
 }
 
+#vim-status {
+  min-width: 72px;
+}
+
+#vim-status.on {
+  color: var(--accent);
+}
+
 #status-dot {
   width: 5px;
   height: 5px;
@@ -557,10 +651,10 @@ body.is-resizing #output-wrap {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #222;
+  background: var(--scrollbar);
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #333;
+  background: var(--scrollbar-hover);
 }
